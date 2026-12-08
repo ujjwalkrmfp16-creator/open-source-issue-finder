@@ -1,5 +1,11 @@
+import logging
+
 import requests
+
 from app.config import GITHUB_API_BASE, GITHUB_TOKEN
+
+
+logger = logging.getLogger(__name__)
 
 class GitHubAPIError(Exception):
     pass
@@ -26,6 +32,7 @@ def _headers():
         headers["Authorization"] = f"Bearer {GITHUB_TOKEN}"
     return headers
 
+
 def _get_error_message(response):
     """Create a useful error message from a GitHub API response."""
 
@@ -43,18 +50,28 @@ def _get_error_message(response):
         reset = headers.get("X-RateLimit-Reset")
         retry_after = headers.get("Retry-After")
 
+        if retry_after:
+            logger.warning(
+                "GitHub temporarily limited requests. Retry after %s seconds.",
+                retry_after,
+            )
+            return (
+                "GitHub temporarily limited your requests. "
+                f"Retry after {retry_after} seconds."
+            )
+
         if remaining == "0":
+            logger.warning(
+                "GitHub API rate limit exceeded. Remaining: %s, Reset: %s",
+                remaining,
+                reset or "unknown",
+            )
+
             return (
                 "GitHub API rate limit exceeded. "
                 f"Try again after Unix timestamp {reset}."
                 if reset
                 else "GitHub API rate limit exceeded. Please retry later."
-            )
-
-        if retry_after:
-            return (
-                "GitHub temporarily limited your requests. "
-                f"Retry after {retry_after} seconds."
             )
 
         return (
@@ -76,6 +93,7 @@ def _get_error_message(response):
 
     return f"GitHub API returned HTTP {status}."
 
+
 def search_issues(language=None, label="good first issue", keywords=None,
                   sort="updated", order="desc", per_page=20, page=1):
     if page < 1:
@@ -96,14 +114,20 @@ def search_issues(language=None, label="good first issue", keywords=None,
             timeout=20,
         )
     except requests.RequestException as exc:
+        logger.exception("Failed to connect to GitHub API")
         raise GitHubAPIError(f"Could not connect to GitHub: {exc}") from exc
 
     if not response.ok:
+        logger.warning(
+            "GitHub API returned HTTP %s",
+            response.status_code,
+        )
         raise GitHubAPIError(_get_error_message(response))
 
     try:
         payload = response.json()
     except requests.exceptions.JSONDecodeError as exc:
+        logger.exception("GitHub API returned invalid JSON")
         raise GitHubAPIError(
             "GitHub returned an invalid JSON response. Please retry later."
         ) from exc

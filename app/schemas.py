@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional
 
+
 class Issue(BaseModel):
     id: int
     title: str
@@ -16,9 +17,10 @@ class Issue(BaseModel):
     body: Optional[str] = None
     author: str
 
+
 class BookmarkCreate(BaseModel):
-    github_id: int
-    title: str
-    html_url: str
-    repository: str
-    number: int
+    github_id: int = Field(gt=0)
+    title: str = Field(min_length=1, max_length=300)
+    html_url: str = Field(min_length=1, max_length=2048)
+    repository: str = Field(min_length=1, max_length=200)
+    number: int = Field(gt=0)

@@ -1,4 +1,4 @@
-
+import logging
 import pytest
 import requests
 from unittest.mock import Mock, patch
@@ -43,7 +43,8 @@ def test_github_authentication_error():
             search_issues()
 
 
-def test_github_rate_limit_error():
+
+def test_github_rate_limit_error(caplog):
     response = Mock()
     response.status_code = 403
     response.ok = False
@@ -53,8 +54,16 @@ def test_github_rate_limit_error():
     }
 
     with patch("app.github_client.requests.get", return_value=response):
-        with pytest.raises(GitHubAPIError, match="rate limit exceeded"):
-            search_issues()
+        with caplog.at_level(logging.WARNING):
+            with pytest.raises(
+                GitHubAPIError,
+                match="rate limit exceeded",
+            ):
+                search_issues()
+
+    assert "GitHub API rate limit exceeded" in caplog.text
+    assert "1790000000" in caplog.text
+
 
 
 def test_github_too_many_requests_error():
@@ -79,7 +88,8 @@ def test_github_server_error():
             search_issues()
 
 
-def test_github_invalid_json_response():
+
+def test_github_invalid_json_response(caplog):
     response = Mock()
     response.ok = True
     response.json.side_effect = requests.exceptions.JSONDecodeError(
@@ -87,8 +97,12 @@ def test_github_invalid_json_response():
     )
 
     with patch("app.github_client.requests.get", return_value=response):
-        with pytest.raises(GitHubAPIError, match="invalid JSON"):
-            search_issues()
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(GitHubAPIError, match="invalid JSON"):
+                search_issues()
+
+    assert "GitHub API returned invalid JSON" in caplog.text
+
 
 
 def test_github_unexpected_response_format():
@@ -109,13 +123,21 @@ def test_github_connection_timeout():
             search_issues()
 
 
-def test_github_connection_error():
+
+def test_github_connection_error(caplog):
     with patch(
         "app.github_client.requests.get",
         side_effect=requests.exceptions.ConnectionError("Network unavailable"),
     ):
-        with pytest.raises(GitHubAPIError, match="Could not connect to GitHub"):
-            search_issues()
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(
+                GitHubAPIError,
+                match="Could not connect to GitHub",
+            ):
+                search_issues()
+
+    assert "Failed to connect to GitHub API" in caplog.text
+
 
 def test_github_issue_with_missing_optional_fields():
     mock_response = Mock()

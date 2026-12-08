@@ -223,3 +223,93 @@ def test_update_existing_bookmark(client):
 
     assert len(saved) == 1
     assert saved[0]["title"] == "Updated title"
+
+
+# API input validation tests
+
+def test_issues_rejects_long_language(client):
+    response = client.get(
+        "/issues",
+        params={"language": "P" * 51},
+    )
+
+    assert response.status_code == 422
+
+
+def test_issues_rejects_long_label(client):
+    response = client.get(
+        "/issues",
+        params={"label": "L" * 101},
+    )
+
+    assert response.status_code == 422
+
+
+def test_issues_rejects_long_keywords(client):
+    response = client.get(
+        "/issues",
+        params={"keywords": "K" * 201},
+    )
+
+    assert response.status_code == 422
+
+
+def test_recommendations_rejects_more_than_ten_skills(client):
+    response = client.get(
+        "/recommendations",
+        params=[("skills", f"Skill{i}") for i in range(11)],
+    )
+
+    assert response.status_code == 422
+
+
+def test_recommendations_rejects_long_skill(client):
+    response = client.get(
+        "/recommendations",
+        params={"skills": "S" * 51},
+    )
+
+    assert response.status_code == 422
+
+
+def test_recommendations_rejects_empty_skill(client):
+    response = client.get(
+        "/recommendations",
+        params={"skills": "   "},
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_bookmark_rejects_empty_title(client):
+    bookmark = {
+        "github_id": 105,
+        "title": "",
+        "html_url": "https://github.com/example/project/issues/5",
+        "repository": "example/project",
+        "number": 5,
+    }
+
+    response = client.post("/bookmarks", json=bookmark)
+
+    assert response.status_code == 422
+
+
+def test_create_bookmark_rejects_negative_github_id(client):
+    bookmark = {
+        "github_id": -1,
+        "title": "Test issue",
+        "html_url": "https://github.com/example/project/issues/5",
+        "repository": "example/project",
+        "number": 5,
+    }
+
+    response = client.post("/bookmarks", json=bookmark)
+
+    assert response.status_code == 422
+
+
+def test_delete_bookmark_rejects_negative_id(client):
+    response = client.delete("/bookmarks/-1")
+
+    assert response.status_code == 422
